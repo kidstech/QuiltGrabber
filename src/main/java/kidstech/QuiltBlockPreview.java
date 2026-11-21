@@ -3,6 +3,8 @@ package kidstech;
 import java.awt.image.BufferedImage;
 import java.util.List;
 
+import javax.swing.SwingUtilities;
+
 import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
@@ -14,6 +16,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -226,8 +229,14 @@ public class QuiltBlockPreview {
 
         int currentIndex = rankedColors.indexOf(currentColor);
         String nextColor = rankedColors.get((currentIndex + 1) % rankedColors.size());
+        String previousColor = rankedColors.get(((currentIndex-1) + rankedColors.size()) % rankedColors.size());
 
-        updateTriangle(this.tempBlock, patchX, patchY, triangleNumber, Fabric.valueOf(nextColor));
+        if (e.getButton() == MouseButton.PRIMARY) {
+            updateTriangle(this.tempBlock, patchX, patchY, triangleNumber, Fabric.valueOf(nextColor));
+        } else if (e.getButton() == MouseButton.SECONDARY) {
+            System.out.println("Right click");
+            updateTriangle(this.tempBlock, patchX, patchY, triangleNumber, Fabric.valueOf(previousColor));
+        }
 
         BufferedImage updatedImg = DQGeneratePNG.generateQuiltPNG(this.tempBlock, dqip.getQuiltSize());
         if (updatedImg != null) {
