@@ -23,6 +23,7 @@ import javafx.scene.layout.Pane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.text.Font;
 import javafx.stage.Stage;
 import kidstech.pngGeneration.DQGeneratePNG;
 import kidstech.quiltObjects.Block;
@@ -146,7 +147,16 @@ public class QuiltBlockPreview {
         HBox quiltBlockImages = new HBox(quiltGrabPane, previewPane);
         quiltBlockImages.setAlignment(Pos.CENTER);
 
-        VBox saveOptions = new VBox(10, quiltBlockImages, blockNameLabel, quiltBlockName, saveSelectOptions);
+        Label instr1 = new Label("Click any triangles that aren't the same color in both versions of your quilt.");
+        instr1.setFont(new Font("Arial", 18));
+
+        Label instr2 = new Label("Left click for next closest color and right click for previous closest color.");
+        instr2.setFont(new Font("Arial", 18)); 
+
+        VBox instructions = new VBox(10, instr1, instr2);
+        instructions.setAlignment(Pos.CENTER);
+
+        VBox saveOptions = new VBox(10, instructions, quiltBlockImages, blockNameLabel, quiltBlockName, saveSelectOptions);
         saveOptions.setAlignment(Pos.CENTER);
         saveOptions.setPadding(new Insets(20));
 
