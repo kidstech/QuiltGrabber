@@ -29,6 +29,8 @@ public class QuiltBlockPreview {
 
     private final DQImagePanelAbstract dqip;
     private final Stage saveWindow;
+    private Block tempBlock; 
+    private ImageView quiltBlockPreview;
 
     public QuiltBlockPreview(DQImagePanelAbstract dqip) {
         this.dqip = dqip;
@@ -38,11 +40,11 @@ public class QuiltBlockPreview {
 
     public void display() {
         String tempBlockName = "tempBlockName";
-        Block tempBlock = dqip.translateQuiltBlock(tempBlockName);
+        this.tempBlock = dqip.translateQuiltBlock(tempBlockName);
         int selectedQuiltSize = dqip.getQuiltSize();
 
 
-        if (tempBlock == null) {
+        if (this.tempBlock == null) {
           System.err.println("Quilt block could not be generated");
           return;
         } 
@@ -56,10 +58,10 @@ public class QuiltBlockPreview {
         }
 
         Image quiltBlock = SwingFXUtils.toFXImage(previewBufferedImg, null);
-        ImageView quiltBlockPreview = new ImageView(quiltBlock);
+        this.quiltBlockPreview = new ImageView(quiltBlock);
 
-        quiltBlockPreview.setFitHeight(500);
-        quiltBlockPreview.setFitWidth(500);
+        this.quiltBlockPreview.setFitHeight(500);
+        this.quiltBlockPreview.setFitWidth(500);
 
         // generate QuiltGrab
         BufferedImage quiltGrabBufferedImage = DQGeneratePNG.generateGrabPNG(dqip);
@@ -76,7 +78,7 @@ public class QuiltBlockPreview {
         quiltGrabImageView.setFitHeight(500);
         quiltGrabImageView.setFitWidth((quiltGrab.getWidth() * 500) / quiltGrab.getHeight());
 
-        Pane previewPane = new Pane(quiltBlockPreview);
+        Pane previewPane = new Pane(this.quiltBlockPreview);
         Circle previewCursor = createCursor();
         previewPane.getChildren().add(previewCursor);
 
@@ -115,7 +117,7 @@ public class QuiltBlockPreview {
                 String confirmedBlockName = quiltBlockName.getText();
 
                 if (!confirmedBlockName.isEmpty()) {
-                    dqip.saveQuiltBlock(confirmedBlockName, tempBlock);
+                    dqip.saveQuiltBlock(confirmedBlockName, QuiltBlockPreview.this.tempBlock);
                     saveWindow.close();
                 }
             }
