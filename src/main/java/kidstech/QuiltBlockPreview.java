@@ -22,6 +22,9 @@ import javafx.scene.shape.Circle;
 import javafx.stage.Stage;
 import kidstech.pngGeneration.DQGeneratePNG;
 import kidstech.quiltObjects.Block;
+import kidstech.quiltObjects.Fabric;
+import kidstech.quiltObjects.Patch;
+import kidstech.quiltObjects.Tile;
 
 
 // Preview Quilt Block Save Window
@@ -208,6 +211,23 @@ public class QuiltBlockPreview {
         triangleNumber = (squareY * 8) + (squareX * 4) + baseTriangle;
 
         System.out.println("Triangle Orientation: " + triangleOrientation);
-        System.out.println("Triangle Number: " + "Triangle " + triangleNumber);
+        System.out.println("Triangle Number: " + "Triangle" + triangleNumber);
+
+        updateTriangle(this.tempBlock, patchX, patchY, triangleNumber, Fabric.WHITE);
+
+        BufferedImage updatedImg = DQGeneratePNG.generateQuiltPNG(this.tempBlock, dqip.getQuiltSize());
+        if (updatedImg != null) {
+            this.quiltBlockPreview.setImage(SwingFXUtils.toFXImage(updatedImg, null));
+        }        
+    }
+
+    public void updateTriangle(Block block, int over, int down, int triangleNumber, Fabric fabric) {
+        int sideSize = block.getSideSize();
+        int patchLocation = (down * sideSize) + over;
+
+        Patch targetPatch = block.getPatch(patchLocation);
+        int tileIndex = triangleNumber - 1;
+        
+        targetPatch.setTile(tileIndex, fabric);
     }
 }
