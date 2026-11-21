@@ -6,6 +6,8 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 // import java.io.File;
 import java.io.FileOutputStream;
+import java.io.StringReader;
+import java.io.StringWriter;
 // import java.io.IOException;
 // import java.nio.file.Files;
 // import java.nio.file.Paths;
@@ -14,10 +16,22 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPOutputStream;
 
 import javax.swing.*;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
+
+import org.xml.sax.InputSource;
+import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 
 import kidstech.pngGeneration.DQGeneratePNG;
 import kidstech.pngGeneration.LoadXML;
 import kidstech.quiltObjects.Block;
+import kidstech.quiltObjects.Patch;
 // import kidstech.quiltObjects.Grid;
 import resources.Jama.Matrix;
 
@@ -237,6 +251,9 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
 
         String compiledXMLPayload = translator.buildQuiltXML(this.image, this.corners, h);
 
+        // including quilt block preview changes that the user makes in the xml
+        compiledXMLPayload = updateXML(compiledXMLPayload, translatedBlock);
+
         String savePath = "./" + blockName + ".xml.gz";
         String grabPNGSavePath = "./QuiltGrab-" + blockName + ".png";
         String quiltPNGSavePath = "./" + blockName + ".png";
@@ -269,6 +286,42 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
         }
     }
 
+    private String updateXML(String xml, Block block) {
+        try {
+            Document doc = DocumentBuilderFactory.newInstance()
+                    .newDocumentBuilder()
+                    .parse(new InputSource(new StringReader(xml)));
+            XPath xPath = XPathFactory.newInstance().newXPath();
+
+            int sideSize = block.getSideSize();
+
+            // navigating to correct patch
+            for (int down = 0; down < sideSize; down++) {
+                for (int over = 0; over < sideSize; over++) {
+                    Patch patch = block.getPatch((down * sideSize) + over);
+                    // observing each triangle within a patch
+                    for (int t = 0; t < 16; t++) {
+                        // assuring correct patch location in xml
+                        String expr = String.format("//Patch[@over='%d' and @down='%d']/Triangle%d", over, down, t + 1);
+                        Node node = (Node) xPath.evaluate(expr, doc, XPathConstants.NODE);
+                        if (node != null) {
+                            // updating color value of triangle
+                            node.setTextContent(patch.getTile(t).name());
+                        }
+                    }
+                }
+            }
+
+            StringWriter writer = new StringWriter();
+            TransformerFactory.newInstance().newTransformer()
+                    .transform(new DOMSource(doc), new StreamResult(writer));
+            // write updated xml and return
+            return writer.toString();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return xml;
+        }
+    }
 
     public void mouseClicked(MouseEvent e) {
         if (e.getButton() == e.BUTTON1) // left mouse click
