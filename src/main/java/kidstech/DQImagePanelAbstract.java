@@ -13,6 +13,10 @@ import java.io.StringWriter;
 // import java.nio.file.Paths;
 // import java.nio.file.StandardOpenOption;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPOutputStream;
 
 import javax.swing.*;
@@ -43,6 +47,7 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
     private int index = 0;
     private int currentX;
     private int currentY;
+    private DQTranslateXML translator;
 
     public DQImagePanelAbstract( BufferedImage image, int quiltSize) {
         super();
@@ -210,7 +215,7 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
     }
 
     public Block translateQuiltBlock (String blockName) {
-        DQTranslateXML translator = new DQTranslateXML(this.quiltSize, "QuiltGrabber", blockName);
+        this.translator = new DQTranslateXML(this.quiltSize, "QuiltGrabber", blockName);
         
         Homography h = new Homography();
 
@@ -238,6 +243,10 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
             return null;
         } 
     }
+
+    public Map<String, List<String>> getTriangleColorRankings() {
+        return this.translator.getTriangleColorRankings();
+}
 
     // This should be the method that actually saves the quilt block.
     // Saving the files doesn't need to be associated with clicks in the interface...

@@ -1,9 +1,11 @@
 package kidstech;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -15,12 +17,15 @@ public class DQTranslateXML {
     private final String studentName;
     private final String blockName;
     private final Map<String, Color> fabricPalette;
+    private final Map<String, List<String>> triangleColorRankings;
+
 
     public DQTranslateXML (int quiltSize, String studentName, String blockName) {
         this.quiltSize = quiltSize;
         this.doubledQuiltSize = quiltSize * 2;
         this.studentName = studentName;
         this.blockName = blockName;
+        this.triangleColorRankings = new HashMap<>();
 
         // fabric palette that corresponds to DigiQuilt Palette
         this.fabricPalette = new HashMap<>();
@@ -37,6 +42,10 @@ public class DQTranslateXML {
         fabricPalette.put("WHITE", new Color(246, 236, 235));
         fabricPalette.put("BLACK", new Color(65, 63, 68));
         fabricPalette.put("BROWN", new Color(120, 90, 70));
+    }
+
+    public Map<String, List<String>> getTriangleColorRankings() {
+        return this.triangleColorRankings;
     }
 
     private LinkedHashMap<String, Color> findClosestColors (Color imageColor) {
@@ -79,7 +88,7 @@ public class DQTranslateXML {
         // return closestColor;
     }
     // finding the center of a triangle in the grid to sample its color
-    private String samplePixel (BufferedImage image, Point p1, Point p2, Point p3) {
+    private String samplePixel (BufferedImage image, Point p1, Point p2, Point p3, String triangleKey) {
         int centerX = (int) ((p1.x + p2.x + p3.x) / 3);
         int centerY = (int) ((p1.y + p2.y + p3.y) / 3);
 
@@ -91,11 +100,14 @@ public class DQTranslateXML {
 
         LinkedHashMap <String, Color> closestColors = findClosestColors(triangleColor);
 
-        return closestColors.entrySet().iterator().next().getKey();
+        List<String> rankedColors = new ArrayList<>(closestColors.keySet());
+        this.triangleColorRankings.put(triangleKey, rankedColors);
+
+        return rankedColors.get(0);
     }
 
     // sampling a patch instead of a single pixel
-    private String samplePatch (BufferedImage image, Point p1, Point p2, Point p3) {
+    private String samplePatch (BufferedImage image, Point p1, Point p2, Point p3, String triangleKey) {
         int centerX = (int) ((p1.x + p2.x + p3.x) / 3);
         int centerY = (int) ((p1.y + p2.y + p3.y) / 3);
 
@@ -130,7 +142,10 @@ public class DQTranslateXML {
 
         LinkedHashMap <String, Color> closestColors = findClosestColors(averageColor);
 
-        return closestColors.entrySet().iterator().next().getKey();
+        List<String> rankedColors = new ArrayList<>(closestColors.keySet());
+        this.triangleColorRankings.put(triangleKey, rankedColors);
+
+        return rankedColors.get(0);
     }
 
     //building the actual xml file for the quilt
@@ -211,11 +226,18 @@ public class DQTranslateXML {
                         Point bottomLeft = new Point(bottomLeftCoords[0], bottomLeftCoords[1]);
                         Point center = new Point(centerCoords[0], centerCoords[1]);
 
+                        String topKey = over + "," + down + "," + (triCount);
+                        String leftKey = over + "," + down + "," + (triCount + 1);
+                        String rightKey = over + "," + down + "," + (triCount + 2);
+                        String botKey = over + "," + down + "," + (triCount + 3);
+
+
+
                         // locating the triangles within each patch at their proper numbering position
-                        String topTri = samplePatch(image, topLeft, topRight, center);
-                        String leftTri = samplePatch(image, topLeft, bottomLeft, center);
-                        String rightTri = samplePatch(image, topRight, bottomRight, center);
-                        String botTri = samplePatch(image, bottomLeft, bottomRight, center);
+                        String topTri = samplePatch(image, topLeft, topRight, center, topKey);
+                        String leftTri = samplePatch(image, topLeft, bottomLeft, center, leftKey);
+                        String rightTri = samplePatch(image, topRight, bottomRight, center, rightKey);
+                        String botTri = samplePatch(image, bottomLeft, bottomRight, center, botKey);
 
                         buildPatches.append(String.format("            <Triangle%s>%s</Triangle%s>\n", triCount, topTri, triCount));
                         triCount= triCount + 1;

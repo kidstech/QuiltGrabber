@@ -1,6 +1,7 @@
 package kidstech;
 
 import java.awt.image.BufferedImage;
+import java.util.List;
 
 import javafx.embed.swing.SwingFXUtils;
 import javafx.event.ActionEvent;
@@ -193,6 +194,7 @@ public class QuiltBlockPreview {
         String triangleOrientation;
         int baseTriangle;
         int triangleNumber;
+        String triangleName;
 
         if ((-triX >= triY) && (triX >= triY)  ) {
             triangleOrientation = "Top";
@@ -209,11 +211,23 @@ public class QuiltBlockPreview {
         }
 
         triangleNumber = (squareY * 8) + (squareX * 4) + baseTriangle;
+        triangleName = "Triangle" + triangleNumber;
 
         System.out.println("Triangle Orientation: " + triangleOrientation);
-        System.out.println("Triangle Number: " + "Triangle" + triangleNumber);
+        System.out.println("Triangle Number: " + triangleName);
 
-        updateTriangle(this.tempBlock, patchX, patchY, triangleNumber, Fabric.WHITE);
+        String triangleKey = patchX + "," + patchY + "," + triangleNumber;
+
+        List<String> rankedColors = dqip.getTriangleColorRankings().get(triangleKey);
+
+        int sideSize = this.tempBlock.getSideSize();
+        Patch currentPatch = this.tempBlock.getPatch((patchY * sideSize) + patchX);
+        String currentColor = currentPatch.getTile(triangleNumber - 1).name();
+
+        int currentIndex = rankedColors.indexOf(currentColor);
+        String nextColor = rankedColors.get((currentIndex + 1) % rankedColors.size());
+
+        updateTriangle(this.tempBlock, patchX, patchY, triangleNumber, Fabric.valueOf(nextColor));
 
         BufferedImage updatedImg = DQGeneratePNG.generateQuiltPNG(this.tempBlock, dqip.getQuiltSize());
         if (updatedImg != null) {
