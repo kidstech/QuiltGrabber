@@ -96,11 +96,11 @@ public class QuiltBlockPreview {
         previewPane.setOnMouseEntered(e -> { quiltGrabCursor.setVisible(true); previewCursor.setVisible(true); });
 
         quiltGrabPane.setOnMouseClicked((MouseEvent click) -> {
-            getClickCoords(click, quiltGrabPane);
+            clickTriangle(click, quiltGrabPane);
         });
 
         previewPane.setOnMouseClicked((MouseEvent click) -> {
-            getClickCoords(click, previewPane);
+            clickTriangle(click, previewPane);
         });
 
         Label blockNameLabel = new Label("Block Name:");
@@ -163,7 +163,7 @@ public class QuiltBlockPreview {
         mirroredCursor.setCenterY(e.getY());
     }
 
-    private void getClickCoords (MouseEvent e, Pane pane) {
+    private void clickTriangle (MouseEvent e, Pane pane) {
         double clickedX = e.getX();
         double clickedY = e.getY();
             
