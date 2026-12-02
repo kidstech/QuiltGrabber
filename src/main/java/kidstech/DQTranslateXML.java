@@ -49,21 +49,33 @@ public class DQTranslateXML {
     }
 
     private LinkedHashMap<String, Color> findClosestColors (Color imageColor) {
+        // distanceMap is for checking that each triangle's color distances are sorted correctly
+        LinkedHashMap<String, Double> distanceMap = new LinkedHashMap<>();
+
+        // sortedColors is for the actual triangle's cycle of colors closest to farthest
         LinkedHashMap<String, Color> sortedColors = this.fabricPalette.entrySet().stream()
-        .sorted(Comparator.comparingDouble(entry -> {
+        .map(entry -> {
             Color paletteColor = entry.getValue();
-            return Math.sqrt(
+            double distance = Math.sqrt(
                 Math.pow((imageColor.getRed() - 10 - paletteColor.getRed()),2) +
                 Math.pow((imageColor.getGreen() - 10 - paletteColor.getGreen()),2) +
                 Math.pow((imageColor.getBlue() - 10 - paletteColor.getBlue()),2)
             );
-        }))
-        .collect(Collectors.toMap (
+            return Map.entry(entry.getKey(), Map.entry(paletteColor, distance));
+        })
+        .sorted(Comparator.comparingDouble(entry -> entry.getValue().getValue()))
+        .collect(Collectors.toMap(
             Map.Entry::getKey,
-            Map.Entry::getValue,
+            // this creates entries for distanceMap with the sorted colors and distances
+            entry -> {
+                distanceMap.put(entry.getKey(), entry.getValue().getValue());
+                return entry.getValue().getKey();
+            },
             (oldValue, newValue) -> oldValue,
             LinkedHashMap::new
         ));
+
+        System.out.println(distanceMap);
 
         return sortedColors;
 
