@@ -6,19 +6,37 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 // import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
+// import java.io.IOException;
 // import java.nio.file.Files;
 // import java.nio.file.Paths;
 // import java.nio.file.StandardOpenOption;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPOutputStream;
 
 import javax.swing.*;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
+
+import org.xml.sax.InputSource;
+import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 
 import kidstech.pngGeneration.DQGeneratePNG;
 import kidstech.pngGeneration.LoadXML;
 import kidstech.quiltObjects.Block;
-import kidstech.quiltObjects.Grid;
+import kidstech.quiltObjects.Patch;
+// import kidstech.quiltObjects.Grid;
 import resources.Jama.Matrix;
 
 public class DQImagePanelAbstract extends JPanel implements MouseListener, MouseMotionListener {
@@ -29,6 +47,7 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
     private int index = 0;
     private int currentX;
     private int currentY;
+    private DQTranslateXML translator;
 
     public DQImagePanelAbstract( BufferedImage image, int quiltSize) {
         super();
@@ -46,6 +65,32 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
         else {
             return(null);
         }
+    }
+
+    public void setIndex (int index) {
+        this.index = index;
+    }
+
+    public int getQuiltSize() {
+        return this.quiltSize;
+    }
+
+    // interacting with gridIcons in the QuiltGrabber interface should update the quiltSize value
+    // This method updates the quiltSize value within the DQImagePanelAbstract object
+    public void updateQuiltSize(int newSize) {
+        this.quiltSize = newSize; 
+        this.doubledQuiltSize = newSize * 2;
+
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            this.revalidate();
+            this.repaint();
+    });
+    }
+
+    // repaints image from chosen file
+    public void updateImage(BufferedImage newImage) {
+        this.image = newImage;
+        this.repaint();
     }
 
     protected void paintComponent(Graphics g) {
@@ -169,77 +214,154 @@ public class DQImagePanelAbstract extends JPanel implements MouseListener, Mouse
         }
     }
 
+    public Block translateQuiltBlock (String blockName) {
+        this.translator = new DQTranslateXML(this.quiltSize, "QuiltGrabber", blockName);
+        
+        Homography h = new Homography();
+
+        String compiledXMLPayload = translator.buildQuiltXML(this.image, this.corners, h);
+        
+        try {
+            File tempFile = File.createTempFile(blockName, ".xml.gz");
+            tempFile.deleteOnExit();
+
+            try (FileOutputStream fileStream = new FileOutputStream(tempFile);
+                GZIPOutputStream gzipStream = new GZIPOutputStream(fileStream)){
+                byte[] xmlBytes = compiledXMLPayload.getBytes(StandardCharsets.UTF_8);
+                // this line converts the string to bytes and compresses them
+
+                gzipStream.write(xmlBytes);
+                gzipStream.finish();
+                LoadXML loader = new LoadXML(tempFile.getAbsolutePath());
+                Block translatedBlock = loader.getCurrentBlock();
+
+                return translatedBlock;
+            }
+        } catch (Exception exception) {
+            System.err.println("ERROR: FAILED TO SAVE FILE");
+            exception.printStackTrace();
+            return null;
+        } 
+    }
+
+    public Map<String, List<String>> getTriangleColorRankings() {
+        return this.translator.getTriangleColorRankings();
+}
+
+    // This should be the method that actually saves the quilt block.
+    // Saving the files doesn't need to be associated with clicks in the interface...
+    // a button would work instead
+    public void saveQuiltBlock (String blockName, Block translatedBlock) {
+        System.out.println("GENERATING DIGIQUILT COMPATIBLE XML");
+
+        DQTranslateXML translator = new DQTranslateXML(this.quiltSize, "QuiltGrabber", blockName);
+
+        Homography h = new Homography();
+
+        String compiledXMLPayload = translator.buildQuiltXML(this.image, this.corners, h);
+
+        // including quilt block preview changes that the user makes in the xml
+        compiledXMLPayload = updateXML(compiledXMLPayload, translatedBlock);
+
+        String savePath = "./" + blockName + ".xml.gz";
+        String grabPNGSavePath = "./QuiltGrab-" + blockName + ".png";
+        String quiltPNGSavePath = "./" + blockName + ".png";
+
+        System.out.println("\nSUCCESS DIGIQUILT XML COMPRESSED AND SAVED");
+        try (FileOutputStream fileStream = new FileOutputStream(savePath);
+            GZIPOutputStream gzipStream = new GZIPOutputStream(fileStream)) {
+
+            byte[] xmlBytes = compiledXMLPayload.getBytes(StandardCharsets.UTF_8);
+            // this line converts the string to bytes and compresses them
+
+            gzipStream.write(xmlBytes);
+
+            gzipStream.finish();
+
+            DQGeneratePNG.saveGrabAsPNG(this, grabPNGSavePath);
+
+            DQGeneratePNG.saveQuiltAsPNG(translatedBlock, this.quiltSize, quiltPNGSavePath);
+
+            // // Instantly writes the exact byte footprint profile directly down to the hard drive path
+            // Files.write(Paths.get(savePath), compiledXMLPayload.getBytes(), 
+            //             StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+
+            // System.out.println(" SUCCESS: DIGIQUILT XML SAVED!");
+            // System.out.println(" Location: " + savePath);
+
+        } catch (Exception exception) {
+            System.err.println("ERROR: FAILED TO SAVE FILE");
+            exception.printStackTrace();
+        }
+    }
+
+    private String updateXML(String xml, Block block) {
+        try {
+            Document doc = DocumentBuilderFactory.newInstance()
+                    .newDocumentBuilder()
+                    .parse(new InputSource(new StringReader(xml)));
+            XPath xPath = XPathFactory.newInstance().newXPath();
+
+            int sideSize = block.getSideSize();
+
+            // navigating to correct patch
+            for (int down = 0; down < sideSize; down++) {
+                for (int over = 0; over < sideSize; over++) {
+                    Patch patch = block.getPatch((down * sideSize) + over);
+                    // observing each triangle within a patch
+                    for (int t = 0; t < 16; t++) {
+                        // assuring correct patch location in xml
+                        String expr = String.format("//Patch[@over='%d' and @down='%d']/Triangle%d", over, down, t + 1);
+                        Node node = (Node) xPath.evaluate(expr, doc, XPathConstants.NODE);
+                        if (node != null) {
+                            // updating color value of triangle
+                            node.setTextContent(patch.getTile(t).name());
+                        }
+                    }
+                }
+            }
+
+            StringWriter writer = new StringWriter();
+            TransformerFactory.newInstance().newTransformer()
+                    .transform(new DOMSource(doc), new StreamResult(writer));
+            // write updated xml and return
+            return writer.toString();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return xml;
+        }
+    }
 
     public void mouseClicked(MouseEvent e) {
         if (e.getButton() == e.BUTTON1) // left mouse click
         {
             if (index == 4) index = 0;
 
-            // blockName setup
-                String prefix = "Translated-Quilt-";
-                int count = 1;
-                File file;
+            // // blockName setup
+            //     String prefix = "Translated-Quilt-";
+            //     int count = 1;
+            //     File file;
 
-                // finding first available file name (number)
-                while (true) {
-                    String fileName = prefix + count + ".xml.gz";
-                    file = new File(fileName);
-                if (!file.exists()) {
-                    break; // Found an available number
-                }
-                count++;
-                }
+            //     // finding first available file name (number)
+            //     while (true) {
+            //         String fileName = prefix + count + ".xml.gz";
+            //         file = new File(fileName);
+            //     if (!file.exists()) {
+            //         break; // Found an available number
+            //     }
+            //     count++;
+            //     }
 
-                String blockName = prefix + count;
+            //     String blockName = prefix + count;
 
             corners[0][index] = e.getX();
             corners[1][index] = e.getY();
             index = index+1;
             System.out.println("Selected point:" + corners[0][index-1] + "," + corners[1][index-1]);
         
-            if (index ==4) {
-                System.out.println("GENERATING DIGIQUILT COMPATIBLE XML");
-
-                DQTranslateXML translator = new DQTranslateXML(this.quiltSize, "QuiltGrabber", blockName);
-
-                Homography h = new Homography();
-
-                String compiledXMLPayload = translator.buildQuiltXML(this.image, this.corners, h);
-
-                String savePath = "./" + blockName + ".xml.gz";
-                String grabPNGSavePath = "./QuiltGrab-" + blockName + ".png";
-                String quiltPNGSavePath = "./" + blockName + ".png";
-
-                System.out.println("\nSUCCESS DIGIQUILT XML COMPRESSED AND SAVED");
-                try (FileOutputStream fileStream = new FileOutputStream(savePath);
-                    GZIPOutputStream gzipStream = new GZIPOutputStream(fileStream)) {
-
-                    byte[] xmlBytes = compiledXMLPayload.getBytes(StandardCharsets.UTF_8);
-                    // this line converts the string to bytes and compresses them
-
-                    gzipStream.write(xmlBytes);
-
-                    gzipStream.finish();
-
-                    LoadXML loader = new LoadXML(savePath);
-                    Block translatedBlock = loader.getCurrentBlock();
-
-                    DQGeneratePNG.saveGrabAsPNG(this, grabPNGSavePath);
-
-                    DQGeneratePNG.saveQuiltAsPNG(translatedBlock, this.quiltSize, quiltPNGSavePath);
-
-                // // Instantly writes the exact byte footprint profile directly down to the hard drive path
-                // Files.write(Paths.get(savePath), compiledXMLPayload.getBytes(), 
-                //             StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-                
-                // System.out.println(" SUCCESS: DIGIQUILT XML SAVED!");
-                // System.out.println(" Location: " + savePath);
-
-                }catch (Exception exception) {
-                System.err.println("ERROR: FAILED TO SAVE FILE");
-                exception.printStackTrace();
-            }
-            }
+            // if (index ==4) {
+            //     this.saveQuiltBlock(blockName);
+            // }
         }
         repaint();
     }

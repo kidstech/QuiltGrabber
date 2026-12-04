@@ -1,8 +1,13 @@
 package kidstech;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import resources.Jama.Matrix;
 
@@ -12,12 +17,15 @@ public class DQTranslateXML {
     private final String studentName;
     private final String blockName;
     private final Map<String, Color> fabricPalette;
+    private final Map<String, List<String>> triangleColorRankings;
+
 
     public DQTranslateXML (int quiltSize, String studentName, String blockName) {
         this.quiltSize = quiltSize;
         this.doubledQuiltSize = quiltSize * 2;
         this.studentName = studentName;
         this.blockName = blockName;
+        this.triangleColorRankings = new HashMap<>();
 
         // fabric palette that corresponds to DigiQuilt Palette
         this.fabricPalette = new HashMap<>();
@@ -36,30 +44,63 @@ public class DQTranslateXML {
         fabricPalette.put("BROWN", new Color(120, 90, 70));
     }
 
-    private String findClosestColor (Color imageColor) {
+    public Map<String, List<String>> getTriangleColorRankings() {
+        return this.triangleColorRankings;
+    }
 
-        String closestColor = "TRANSPARENT";
-        double minDistance = Double.MAX_VALUE;
+    private LinkedHashMap<String, Color> findClosestColors (Color imageColor) {
+        // distanceMap is for checking that each triangle's color distances are sorted correctly
+        LinkedHashMap<String, Double> distanceMap = new LinkedHashMap<>();
 
-        // Color distance calculation similar to dynamic closest color warping technique
-        // Check distance for each color and see which DigiQuilt color is closest to the observed color
-        for (Map.Entry<String, Color> entry: fabricPalette.entrySet()) {
+        // sortedColors is for the actual triangle's cycle of colors closest to farthest
+        LinkedHashMap<String, Color> sortedColors = this.fabricPalette.entrySet().stream()
+        .map(entry -> {
             Color paletteColor = entry.getValue();
             double distance = Math.sqrt(
                 Math.pow((imageColor.getRed() - 10 - paletteColor.getRed()),2) +
                 Math.pow((imageColor.getGreen() - 10 - paletteColor.getGreen()),2) +
                 Math.pow((imageColor.getBlue() - 10 - paletteColor.getBlue()),2)
             );
-            // reassigning closest color if a new smallest distance is found
-            if (distance < minDistance) {
-                minDistance = distance;
-                closestColor = entry.getKey();
-            }
-        }
-        return closestColor;
+            return Map.entry(entry.getKey(), Map.entry(paletteColor, distance));
+        })
+        .sorted(Comparator.comparingDouble(entry -> entry.getValue().getValue()))
+        .collect(Collectors.toMap(
+            Map.Entry::getKey,
+            // this creates entries for distanceMap with the sorted colors and distances
+            entry -> {
+                distanceMap.put(entry.getKey(), entry.getValue().getValue());
+                return entry.getValue().getKey();
+            },
+            (oldValue, newValue) -> oldValue,
+            LinkedHashMap::new
+        ));
+
+        System.out.println(distanceMap);
+
+        return sortedColors;
+
+        // String closestColor = "TRANSPARENT";
+        // double minDistance = Double.MAX_VALUE;
+
+        // // Color distance calculation similar to dynamic closest color warping technique
+        // // Check distance for each color and see which DigiQuilt color is closest to the observed color
+        // for (Map.Entry<String, Color> entry: fabricPalette.entrySet()) {
+        //     Color paletteColor = entry.getValue();
+        //     double distance = Math.sqrt(
+        //         Math.pow((imageColor.getRed() - 10 - paletteColor.getRed()),2) +
+        //         Math.pow((imageColor.getGreen() - 10 - paletteColor.getGreen()),2) +
+        //         Math.pow((imageColor.getBlue() - 10 - paletteColor.getBlue()),2)
+        //     );
+        //     // reassigning closest color if a new smallest distance is found
+        //     if (distance < minDistance) {
+        //         minDistance = distance;
+        //         closestColor = entry.getKey();
+        //     }
+        // }
+        // return closestColor;
     }
     // finding the center of a triangle in the grid to sample its color
-    private String samplePixel (BufferedImage image, Point p1, Point p2, Point p3) {
+    private String samplePixel (BufferedImage image, Point p1, Point p2, Point p3, String triangleKey) {
         int centerX = (int) ((p1.x + p2.x + p3.x) / 3);
         int centerY = (int) ((p1.y + p2.y + p3.y) / 3);
 
@@ -68,11 +109,17 @@ public class DQTranslateXML {
         }
 
         Color triangleColor = new Color(image.getRGB(centerX,centerY));
-        return findClosestColor(triangleColor);
+
+        LinkedHashMap <String, Color> closestColors = findClosestColors(triangleColor);
+
+        List<String> rankedColors = new ArrayList<>(closestColors.keySet());
+        this.triangleColorRankings.put(triangleKey, rankedColors);
+
+        return rankedColors.get(0);
     }
 
     // sampling a patch instead of a single pixel
-    private String samplePatch (BufferedImage image, Point p1, Point p2, Point p3) {
+    private String samplePatch (BufferedImage image, Point p1, Point p2, Point p3, String triangleKey) {
         int centerX = (int) ((p1.x + p2.x + p3.x) / 3);
         int centerY = (int) ((p1.y + p2.y + p3.y) / 3);
 
@@ -105,7 +152,12 @@ public class DQTranslateXML {
             sumBlue/totalPixels
         );
 
-        return findClosestColor(averageColor);
+        LinkedHashMap <String, Color> closestColors = findClosestColors(averageColor);
+
+        List<String> rankedColors = new ArrayList<>(closestColors.keySet());
+        this.triangleColorRankings.put(triangleKey, rankedColors);
+
+        return rankedColors.get(0);
     }
 
     //building the actual xml file for the quilt
@@ -159,9 +211,11 @@ public class DQTranslateXML {
 
         for (int i = doubledQuiltSize - 2; i >= 0; i-= 2) {
             for (int j = 0; j < doubledQuiltSize; j+= 2) {
-                buildPatches.append("        <Patch>\n");
-                // 4 patches to one block
+                int over = (j / 2);
+                int down = ((doubledQuiltSize - 2 - i) / 2);
+                buildPatches.append(String.format("        <Patch over=\"%s\" down=\"%s\">\n", over, down));
 
+                int triCount = 1;
                 // rows and columns WITHIN the patch itself
                 for (int row = 1; row >= 0; row--) {
                     for (int col = 0; col < 2; col++) {
@@ -184,16 +238,27 @@ public class DQTranslateXML {
                         Point bottomLeft = new Point(bottomLeftCoords[0], bottomLeftCoords[1]);
                         Point center = new Point(centerCoords[0], centerCoords[1]);
 
-                        // locating the triangles within each patch at their proper numbering position
-                        String triangle1 = samplePatch(image, topLeft, topRight, center);
-                        String triangle2 = samplePatch(image, topLeft, bottomLeft, center);
-                        String triangle3 = samplePatch(image, topRight, bottomRight, center);
-                        String triangle4 = samplePatch(image, bottomLeft, bottomRight, center);
+                        String topKey = over + "," + down + "," + (triCount);
+                        String leftKey = over + "," + down + "," + (triCount + 1);
+                        String rightKey = over + "," + down + "," + (triCount + 2);
+                        String botKey = over + "," + down + "," + (triCount + 3);
 
-                        buildPatches.append(String.format("            <Fabric>%s</Fabric>\n", triangle1));
-                        buildPatches.append(String.format("            <Fabric>%s</Fabric>\n", triangle2));
-                        buildPatches.append(String.format("            <Fabric>%s</Fabric>\n", triangle3));
-                        buildPatches.append(String.format("            <Fabric>%s</Fabric>\n", triangle4));
+
+
+                        // locating the triangles within each patch at their proper numbering position
+                        String topTri = samplePatch(image, topLeft, topRight, center, topKey);
+                        String leftTri = samplePatch(image, topLeft, bottomLeft, center, leftKey);
+                        String rightTri = samplePatch(image, topRight, bottomRight, center, rightKey);
+                        String botTri = samplePatch(image, bottomLeft, bottomRight, center, botKey);
+
+                        buildPatches.append(String.format("            <Triangle%s>%s</Triangle%s>\n", triCount, topTri, triCount));
+                        triCount= triCount + 1;
+                        buildPatches.append(String.format("            <Triangle%s>%s</Triangle%s>\n", triCount, leftTri, triCount));
+                        triCount= triCount + 1;
+                        buildPatches.append(String.format("            <Triangle%s>%s</Triangle%s>\n", triCount, rightTri, triCount));
+                        triCount= triCount + 1;
+                        buildPatches.append(String.format("            <Triangle%s>%s</Triangle%s>\n", triCount, botTri, triCount));
+                        triCount= triCount + 1;
                     }
                 }
             buildPatches.append("        </Patch>\n");

@@ -59,7 +59,7 @@ public class Patch {
      * @param index numbered location of FabricTile in Patch.
      * @param tile input tile which will be set to the index location in Patch.
      */
-    protected void setTile(final int index, final Fabric tile) {
+    public void setTile(final int index, final Fabric tile) {
         if (index < MAXTILES && index >= 0) {
             tileArray[index] = tile;
         } else {
